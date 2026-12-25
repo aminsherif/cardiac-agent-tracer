@@ -158,7 +158,7 @@ Upload it where you can get a public URL (YouTube unlisted is enough). Do not co
    - Dry-run numbers may be copied from the README table if you label them dry-run.
    - Live numbers may be copied only from `demo/sentry_traces.txt` after section 3.
    - If live tokens are still `not recorded`, the post must say that. Do not substitute the dry-run token counts as live tokens.
-6. Demo links: the Pages replay `https://aminmohammed2k7-lgtm.github.io/cardiac-agent-tracer/replay.html` and the video URL from section 6.
+6. Demo links: the Pages replay `https://aminsherif.github.io/cardiac-agent-tracer/replay.html` and the video URL from section 6.
 7. After publish, open the DEV URL and confirm the tag and the three screenshots render.
 8. Only then replace the README sentence "No DEV.to post is published from this repository" with the live URL.
 
@@ -173,8 +173,8 @@ git status
 
 Wait until the GitHub Pages deployment is green. Open:
 
-- `https://aminmohammed2k7-lgtm.github.io/cardiac-agent-tracer/replay.html`
-- one screenshot URL, for example `https://aminmohammed2k7-lgtm.github.io/cardiac-agent-tracer/screenshots/04-live-v3-inr-adversarial.png`
+- `https://aminsherif.github.io/cardiac-agent-tracer/replay.html`
+- one screenshot URL, for example `https://aminsherif.github.io/cardiac-agent-tracer/screenshots/04-live-v3-inr-adversarial.png`
 
 Both must be HTTP 200. The replay must not request `/api/compare` (that 404 is only for the standalone desk on port 8787).
 
