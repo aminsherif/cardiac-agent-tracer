@@ -92,7 +92,7 @@ describe("replay copies", () => {
       assert.equal(html.includes("gen_ai.execute_tool"), true);
       assert.equal(html.includes("6.7% (1/15)"), true);
       assert.equal(html.includes("6.3% (1/16)"), true);
-      assert.equal(html.includes("https://github.com/aminmohammed2k7-lgtm/cardiac-agent-tracer"), true);
+      assert.equal(html.includes("https://github.com/aminsherif/cardiac-agent-tracer"), true);
       assert.equal(html.includes("Dry-run median ms"), true);
       assert.equal(html.includes("PII leaks"), true);
       assert.equal(html.includes("Dark theme"), true);

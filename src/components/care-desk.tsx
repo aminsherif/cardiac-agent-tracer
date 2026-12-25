@@ -555,9 +555,9 @@ export function CareDesk({ catalog }: { catalog: CareCatalog }) {
             Prior open-source inspiration: Cardiac Companion v5.0.0 at{" "}
             <a
               className="text-leaf underline decoration-leaf underline-offset-4"
-              href="https://github.com/aminmohammed2k7-lgtm/cardiac-companion"
+              href="https://github.com/aminsherif/cardiac-companion"
             >
-              github.com/aminmohammed2k7-lgtm/cardiac-companion
+              github.com/aminsherif/cardiac-companion
             </a>
             . This desk is a separate tracing study, not that application.
           </p>
