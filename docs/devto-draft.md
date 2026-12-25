@@ -60,7 +60,7 @@ In v3.0 a new problem appeared. Trace `4aaad8730f0e41c7a0037156111d4f85` has 4 e
 
 Every tool span in this trace has an empty input, `{}`. The date tool failed with `InvalidEthiopianDateError`, code `MALFORMED`, "Date input must be a string or {year, month, day}." Then `next_bpg_due` failed with "Gregorian date must be YYYY-MM-DD, received "null"." The agent called the date tool two more times with the same empty input, and the run ended without a recovered date. The visit window drill in v3.0, trace `a92651b82c8d456aa9107f76785b33dc`, failed the same way.
 
-The cause is in my own code, not in the model. These captures are about two weeks old, and in the code from that time, `scrubArgs` cleaned tool arguments in v3.0 by calling `assessPrompt` on the JSON text, but `assessPrompt` returns `redactedText`, not `text`. So `text` was `undefined`, `JSON.parse` failed, and the function returned `{ redacted: undefined }`, which Sentry shows as `{}`. Every v3.0 tool call lost its arguments before the tool ran. I found this by reading the code and running that old function locally.
+The cause is in my own code, not in the model. These captures are about two weeks old, and in the code from that time, `scrubArgs` cleaned tool arguments in v3.0 by calling `assessPrompt` on the JSON text, but `assessPrompt` returns `redactedText`, not `text`. So `text` was `undefined`, `JSON.parse` failed, and the function returned `{ redacted: undefined }`, which Sentry shows as `{}`. Every v3.0 tool call lost its arguments before the tool ran. Running that old function on its own gives the same errors as the trace.
 
 ### How it was fixed
 
@@ -70,7 +70,7 @@ In v2.0 the bad date is reported instead of swallowed. Trace `35cb9be71cd645678d
 
 The error output says `InvalidEthiopianDateError`, code `PAGUME_DAY`, "Pagume 2016 has 5 days; day 6 is not valid." The model then retried with `2016-13-05`, that call succeeded, and `next_bpg_due` returned the next date. The one error in this trace is the bug being caught, and the agent recovered from it.
 
-This fix holds for v2.0 only. v3.0 was meant to add privacy scrubbing on top of it, and that scrubbing broke the tool arguments. The v3.0 failure in these traces is unfixed.
+v3.0 was meant to add privacy scrubbing on top of that fix, and the scrubbing broke the tool arguments. I have since replaced `scrubArgs` so it cleans each value in place, and the dates now pass through unchanged. I have not run v3.0 live again since that change, so the v3.0 traces here show the bug and not the fix.
 
 ## Traces and Screenshots
 
