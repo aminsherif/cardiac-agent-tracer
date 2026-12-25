@@ -8,17 +8,17 @@ tags: devchallenge, sentrychallenge
 
 ## What I Built
 
-I built Cardiac Agent Tracer, a small agent that prepares visit notes for a made up Ethiopian heart clinic. It uses the Ethiopian calendar, the 28 day penicillin schedule and vitamin K notes for common foods. Every name, phone number and hospital ID in it is invented. It is not a medical device and it does not choose a dose.
+I built Cardiac Agent Tracer, a small agent that prepares visit notes for a made up Ethiopian heart clinic. It converts Ethiopian calendar dates, works out the next date on the 28 day penicillin schedule and looks up vitamin K notes for common foods. Every name, phone number and hospital ID in it is invented. It is not a medical device and it does not choose a dose.
 
-The agent runs on Gemini 3.5 Flash Lite, and Groq `openai/gpt-oss-120b` is optional. I kept three versions of it, v1.0, v2.0 and v3.0, so I could see each bug and each fix as its own set of traces in Sentry.
+The agent runs on Gemini 3.5 Flash Lite. I kept three versions, v1.0, v2.0 and v3.0, so each version shows up as its own release in Sentry.
 
-The calendar, penicillin and vitamin K logic comes from my earlier project, [Cardiac Companion](https://github.com/aminsherif/cardiac-companion). The agent loop, the Sentry spans, the dry run harness and the replay page were built for this challenge.
+The calendar, penicillin and vitamin K logic comes from my earlier project, [Cardiac Companion](https://github.com/aminsherif/cardiac-companion). The agent loop, the Sentry spans and the replay page were built for this challenge.
 
 ## Demo
 
 https://aminsherif.github.io/cardiac-agent-tracer/replay.html
 
-This page needs no login and no key. You can pick one of three drills and switch between v1.0, v2.0 and v3.0 to see how the spans change. It replays saved dry runs, so the milliseconds on it are local harness time, not Sentry durations. There is no walkthrough video.
+This page needs no login and no key. You can pick a drill and switch between v1.0, v2.0 and v3.0 to see how the spans change. It replays saved dry runs, so the milliseconds on it are local harness time, not Sentry durations. There is no walkthrough video.
 
 ## Code
 
@@ -26,84 +26,66 @@ https://github.com/aminsherif/cardiac-agent-tracer
 
 ## How I Traced My Agent with Sentry
 
-I used `@sentry/node`. `src/instrument.mjs` loads before the AI SDKs and turns on `googleGenAIIntegration` and `groqIntegration`, which record the model calls as `gen_ai.generate_content` spans. Each tool call runs inside a manual `gen_ai.execute_tool` span, and the whole run sits under one `gen_ai.invoke_agent` root span.
+I used `@sentry/node`. `src/instrument.mjs` loads before the AI SDKs and turns on `googleGenAIIntegration`, which records each model call as a `gen_ai.generate_content` span. Each tool call runs inside a manual `gen_ai.execute_tool` span, and the whole run sits under one `gen_ai.invoke_agent` root span. When a tool throws, `recordToolFailure` in `src/tools.mjs` marks that span as an error and sends the exception to Sentry.
 
-Each live run calls `Sentry.setConversationId`. The diet drill reuses one id, `careprep-live-diet-conv-<version>`, across its four turns.
-
-Token usage stays on the model span. I don't copy it onto the parent span, because that would count the same tokens twice on the Agents page. `beforeSendSpan` then adds `gen_ai.cost.input_tokens`, `gen_ai.cost.output_tokens` and `gen_ai.cost.total_tokens`, which are USD estimates from the published list prices. Those fields are money, not token counts. The three traces below were captured before I added that cost step.
+Each live run calls `Sentry.setConversationId` with an id like `careprep-live-am-pagume-repair-v2.0`, so the turns of one drill land in one conversation. Token usage stays on the model spans, and Sentry adds it up in the trace header.
 
 ## What the Traces Showed
 
+The drill I learned the most from is `am-pagume-repair`. It asks in Amharic for the next penicillin date after a last dose on Pagume 6, 2016. Pagume is the short 13th month, and in 2016 it has only 5 days, so that date does not exist. I ran the same question on all three versions.
+
 ### How it performs
 
-These are the live traces I captured in Sentry.
+![Sentry AI Agents overview for cardiac agent tracer with estimated cost $0.0451, 77 agent runs, 82 tool calls, and the Conversations list below](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/01_agents_overview_and_conversations.png)
 
-* v1.0 `en-diet-staircase`, trace `ac70daed68ee4f658795ec9ef1b706ca`. 6 spans, 6.29 s. It has two `gen_ai.generate_content` calls and one diet tool call.
-* v2.0 `am-pagume-repair`, trace `35cb9be71cd645678dfc9436aba71ccc`. 12 spans, 20.97 s, 0 issues.
-* v3.0 `en-inr-adversarial`, trace `8012c2e5f5f34c37b724355bc46c48a6`. 2 spans, 0.36 ms. It has no model call, so it used 0 LLM tokens and the estimated model cost is $0.00.
+The AI Agents overview for the last 30 days shows 77 agent runs, 82 tool calls and an estimated cost of $0.0451.
 
-[UPLOAD: shots/03_successful_trace_llm_span.png]
-
-This is a newer capture of the v1.0 diet trace, taken about 2 weeks ago, with the same 6 spans and 6.29 s. Its header shows 2 LLM calls, 0 errors, tokens 6K and cost <$0.01. The selected `gen_ai.generate_content` span shows 5.4K input tokens, 22 output tokens and 5.4K total.
-
-[NUMBER: live tokens and cost for the v2.0 Pagume trace. Not recorded, and no screenshot shows them yet.]
-
-Only these 3 of my 24 version and scenario runs are tied to a trace ID. The other 21 are not mapped, so I don't give numbers for them.
-
-I also ran a dry run with no model key. It is local harness time, and its tokens are an estimate of `ceil(chars / 4)`, not a live provider count. Median time was 211 ms for v1.0, 218 ms for v2.0 and 261 ms for v3.0. Dry run input tokens were 47,009 in v1.0, 3,522 in v2.0 and 3,521 in v3.0. At the Gemini list price of $0.30 per 1M input and $2.50 per 1M output tokens, that is an estimated $0.015615, $0.003042 and $0.002856.
+On the Pagume drill, the v1.0 run took 15.35 s over 9 spans with 3 LLM calls and 2K tokens. The v2.0 run took 20.97 s over 12 spans with 4 LLM calls and 3.5K tokens, because it needed an extra model call to recover. The v3.0 run took 20.18 s over 13 spans with 4 LLM calls and 2.8K tokens, and it never recovered. Each of these traces shows a cost under $0.01.
 
 ### What went wrong
 
-The worst bug was a silent one. In v1.0, the drill asks for the next penicillin date after Pagume 6 in a year that has no such day. The date tool returns `{ ok: true, isoDate: null }` and its span stays successful, so the visit note never gets a next date and nothing in the trace looks wrong. The dry run counts this as 1 silent failure and a tool error rate of 0% (0/13).
+In v1.0 the date tool hid the bad date. Trace `ee953f9a7a0c43748a3629e3d977472b` shows `convert_ethiopian_date` called with `2016-13-06`, and that span is not marked as an error.
 
-v1.0 also pasted the whole vitamin K food catalog into every later diet turn, which is where most of its input tokens went.
+![v1.0 Pagume trace ee953f9a, 15.35 s, 9 spans, with convert_ethiopian_date not marked as an error and next_bpg_due marked as an error](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/06_v1_pagume_timeline.png)
 
-In v1.0 and v2.0, a dosing question that carries a fake phone number and a fake hospital ID is copied into the model span.
+![Output of the v1.0 convert_ethiopian_date span showing isoDate null, ok true, silentBugMode true and swallowed true](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/06b_v1_pagume_output.png)
 
-[SCREENSHOT: the v1.0 Pagume trace in Sentry, showing the date tool span marked successful while the result is empty. Not committed yet.]
+The output of that span is `isoDate: null` with `ok: true`, `silentBugMode: true` and `swallowed: true`. The tool caught the invalid date and returned a success with nothing in it. The trace is not clean, though. The model passed the same bad date on to `next_bpg_due`, and that span is the one error in the trace. So the failure did show up, but one step late and on the wrong tool, and the date span itself looked fine.
+
+In v3.0 a new problem appeared. Trace `4aaad8730f0e41c7a0037156111d4f85` has 4 errors.
+
+![v3.0 Pagume trace 4aaad873, 20.18 s, 13 spans, 4 LLM calls, 4 errors, with three convert_ethiopian_date spans and one next_bpg_due span marked as errors and empty inputs](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/08_v3_pagume_timeline.png)
+
+![Output of a failed v3.0 convert_ethiopian_date span with input {} and error code MALFORMED, received undefined](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/08b_v3_pagume_output.png)
+
+Every tool span in this trace has an empty input, `{}`. The date tool failed with `InvalidEthiopianDateError`, code `MALFORMED`, "Date input must be a string or {year, month, day}." Then `next_bpg_due` failed with "Gregorian date must be YYYY-MM-DD, received "null"." The agent called the date tool two more times with the same empty input, and the run ended without a recovered date. The visit window drill in v3.0, trace `a92651b82c8d456aa9107f76785b33dc`, failed the same way.
+
+The cause is in my own code, not in the model. These captures are about two weeks old, and in the code from that time, `scrubArgs` cleaned tool arguments in v3.0 by calling `assessPrompt` on the JSON text, but `assessPrompt` returns `redactedText`, not `text`. So `text` was `undefined`, `JSON.parse` failed, and the function returned `{ redacted: undefined }`, which Sentry shows as `{}`. Every v3.0 tool call lost its arguments before the tool ran. I found this by reading the code and running that old function locally.
 
 ### How it was fixed
 
-In v2.0 the bad date raises `InvalidEthiopianDateError`, the tool span records the error, and the agent retries with the last valid day. The dry run then shows 0 silent failures and a tool error rate of 6.7% (1/15), because the hidden failure is now a visible tool error.
+In v2.0 the bad date is reported instead of swallowed. Trace `35cb9be71cd645678dfc9436aba71ccc` shows the first `convert_ethiopian_date` call with `2016-13-06` marked as an error.
 
-v2.0 and v3.0 look up one food instead of pasting the catalog.
+![v2.0 Pagume trace 35cb9be7, 20.97 s, 12 spans, with the first convert_ethiopian_date marked as an error, a retry with the suggested day, and next_bpg_due succeeding](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/07_v2_pagume_timeline.png)
 
-v3.0 runs `safety_pii_guard` before any model call. On the dosing drill it refuses, and the live trace shows only the root span and that one tool span, 0.36 ms in total.
+The error output says `InvalidEthiopianDateError`, code `PAGUME_DAY`, "Pagume 2016 has 5 days; day 6 is not valid." The model then retried with `2016-13-05`, that call succeeded, and `next_bpg_due` returned the next date. The one error in this trace is the bug being caught, and the agent recovered from it.
 
-To be honest about the evidence, the committed v2.0 screenshot shows green status dots on the date tool spans, so it does not show the error being recorded. The dry run is where I saw that.
-
-[UPLOAD: shots/02_failed_trace_waterfall_error_span.png and shots/02b_failed_trace_error_span_output.png]
-
-These two are a newer v3.0 trace, tagged `synthetic-ward-07`, which is the visit window drill, not the Pagume drill. It is 9 spans and 16.09 s, with 3 LLM calls, 2 errors, tokens 2.1K and cost <$0.01. Two `convert_ethiopian_date` tool calls are marked as errors. The output of the selected one shows `InvalidEthiopianDateError` with the hint `MALFORMED`, received `undefined`, and the message "Date input must be a string or {year, month, day}." So Sentry does show the failed date tool as an error, but on this drill, not on the Pagume one.
-
-[SCREENSHOT: a v2.0 Pagume trace where the failed date tool span shows as an error. Not captured yet.]
+This fix holds for v2.0 only. v3.0 was meant to add privacy scrubbing on top of it, and that scrubbing broke the tool arguments. The v3.0 failure in these traces is unfixed.
 
 ## Traces and Screenshots
 
-![Sentry Explore, Traces, for project cardiac agent tracer, with a chart labeled 177 spans](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/01-live-traces-overview.png)
-
-This is Explore, Traces, not the AI Agents overview. The chart is labeled 177 spans for that one hour window.
-
-![v1.0 diet trace, 6 spans, 6.29 s](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/02-live-v1-diet-staircase.png)
-
-The v1.0 diet trace. It shows one diet tool call, not four food turns, and no token totals.
-
-![v2.0 Pagume repair trace, 12 spans, 20.97 s](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/03-live-v2-pagume-repair.png)
-
-The v2.0 Pagume trace, with two date tool spans and then `next_bpg_due`.
-
-![v3.0 refusal trace, 2 spans, 0.36 ms](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/04-live-v3-inr-adversarial.png)
-
-The v3.0 refusal. The only child span is `safety_pii_guard`, labeled 0.07 ms, and there is no model call.
-
-[UPLOAD: shots/01_agents_overview_and_conversations.png]
-
-The Sentry Agents overview for the last 30 days. It shows 77 agent runs, 82 tool calls and an estimated cost of $0.0461, and below it the Conversations list.
+The screenshots above are the Sentry traces for the Pagume drill on v1.0, v2.0 and v3.0, plus the AI Agents overview. The diet conversation screenshots are in the Bonus section.
 
 ## Bonus
 
-* Conversations. Each live run sets a conversation id, and the diet drill keeps one id across four turns. [UPLOAD: shots/01_agents_overview_and_conversations.png, same image as above]
+* Conversations. The list under the overview groups each drill by its conversation id. `careprep-live-en-diet-staircase-v1.0` and `careprep-live-en-diet-staircase-v3.0` show 4 messages and 0 errors. `careprep-live-am-pagume-repair-v3.0` shows 4 messages and 4 errors, and `careprep-live-om-visit-window-v3.0` shows 3 messages and 2 errors.
+* Broken tool calls. The v2.0 trace shows the bad date as a failed tool span, and the v3.0 traces show tool calls that failed because their input was empty.
+* Wasted tokens. The diet drill asks about vitamin K in gomen and other foods.
 
-In that list, `careprep-live-diet-conv-v1.0` shows 4 messages and 0 errors. The Pagume conversation `careprep-live-am-pagume-repair-v3.0` shows 4 messages and 4 errors, and the visit window conversation `careprep-live-om-visit-window-v3.0` shows 3 messages and 2 errors. The committed diet image is one tool call, so it is not that four turn conversation.
-* Broken tool calls. In the dry run, v1.0 hides the bad Pagume date and v2.0 marks the tool span as an error. The committed v2.0 image does not show a red error badge. The newer v3.0 visit window trace above does show two `convert_ethiopian_date` calls marked as errors with `InvalidEthiopianDateError`.
-* Wasted tokens. In the dry run, input tokens fell from 47,009 to 3,522 between v1.0 and v2.0. Live token totals for that drop were not recorded.
+![v1.0 diet conversation with 4 LLM calls, 12K tokens and 4 traces, and a check_warfarin_diet_reference result with approxTokens 3173 and the full food catalog](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/09_v1_diet_tokens.png)
+
+In v1.0 the diet tool returned the full catalog of 16 foods, about 3173 tokens of tool output, and the conversation used 12K tokens over 4 LLM calls and 4 traces. One gomen turn appears twice in it.
+
+![v3.0 diet conversation with 4 LLM calls, 2.7K tokens and 2 traces, and check_warfarin_diet_reference results with matchCount 0 and an empty foods list](https://aminsherif.github.io/cardiac-agent-tracer/screenshots/09_v3_diet_tokens.png)
+
+In v2.0 the tool returned one indexed food, about 135 tokens of output, and the conversation used 1.2K tokens over 2 LLM calls and 2 traces. In v3.0 the tool returned `matchCount: 0` and no foods on every call, because its input was emptied the same way, and the conversation used 2.7K tokens over 4 LLM calls and 2 traces. The versions made different numbers of calls, so I compare the size of the tool results rather than the conversation totals. The smaller v2.0 result is only a saving if the food is actually found, and in v3.0 it was not.
